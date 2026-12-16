@@ -15,10 +15,10 @@
   "homepage": "https://praktical.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/kfirzvi-com/hermitile.git"
+    "url": "https://github.com/praktical-dev/hermitile.git"
   },
   "bugs": {
-    "url": "https://github.com/kfirzvi-com/hermitile/issues"
+    "url": "https://github.com/praktical-dev/hermitile/issues"
   },
   "engines": {
     "vscode": "^1.104.0"
