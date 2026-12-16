@@ -5,6 +5,8 @@ All notable changes to HermiTile are documented here, following
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-16
+
 ### Added
 
 - **A rating request, asked once.** After a layout has been applied on 7
