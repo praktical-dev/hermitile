@@ -58,10 +58,16 @@ To try a build in your own VS Code: `npm run install:local`.
 
 ## Releases
 
-- **Pre-release:** every merge to `main` publishes `X.Y.<commit count>` to the VS Code
-  Marketplace and Open VSX, on the pre-release channel.
+Both channels start from a tag; a merge to `main` runs CI and GitGrit and publishes nothing.
+
+- **Pre-release:** a maintainer pushes the tag `vX.Y.N` (N > 0, on `package.json`'s `X.Y`
+  line), which publishes `X.Y.N` to the VS Code Marketplace and Open VSX, on the pre-release
+  channel.
 - **Stable:** a maintainer bumps `package.json` to `X.Y.0`, moves the changelog's Unreleased
-  section under that version, and pushes the commit with its tag `vX.Y.0`. Stable versions also
+  section under that version, merges it, and pushes the tag `vX.Y.0`. Stable versions also
   get a GitHub Release.
+
+A tag that isn't higher than every version already published is refused before anything is
+built.
 
 A published version can't be withdrawn, only replaced by a newer one.
