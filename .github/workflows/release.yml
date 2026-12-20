@@ -83,6 +83,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.channel != 'none'
     uses: ./.github/workflows/ci.yml
+    secrets: inherit
 
   # One package, built once, published to each store by a job of its own: an
   # outage at one store does not hold the version back from the other, and
