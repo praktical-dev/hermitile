@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   plan:
-    name: Decide what to publish
+    name: Work out the version
     runs-on: ubuntu-24.04
     outputs:
       channel: ${{ steps.plan.outputs.channel }}
