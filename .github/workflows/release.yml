@@ -1,16 +1,17 @@
 name: Release
 
-# Two channels, one number line, as GitHawk's:
+# Two channels, one number line, as GitHawk's, both started by a tag (a push to
+# main publishes nothing; CI and GitGrit still check it):
 #
-#   X.Y.0            stable       tag vX.Y.0
-#   X.Y.<commits>    pre-release  push to main
+#   X.Y.0            stable       tag vX.Y.0   must match package.json
+#   X.Y.N (N > 0)    pre-release  tag vX.Y.N   on package.json's X.Y line
 #
-# Patch 0 is reserved for stable, every other patch is a pre-release build, so
-# no version is ever published on both channels — which the Marketplace forbids,
-# and which it enforces by refusing to reissue a version at all.
+# Patch 0 is reserved for stable, every other patch is a pre-release, so no
+# version is ever published on both channels — which the Marketplace forbids,
+# and which it enforces by refusing to reissue a version at all. A tag must be
+# higher than every version already published.
 on:
   push:
-    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 # Serialised across the whole repository, not per ref: two publishes racing for
@@ -30,48 +31,44 @@ jobs:
       channel: ${{ steps.plan.outputs.channel }}
       version: ${{ steps.plan.outputs.version }}
     steps:
-      # Full history: the pre-release build number is the commit count, and the
-      # release-commit check needs tags.
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - id: plan
         run: |
           set -euo pipefail
 
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            version="${GITHUB_REF#refs/tags/v}"
-            manifest="$(node -p "require('./package.json').version")"
+          version="${GITHUB_REF#refs/tags/v}"
+          manifest="$(node -p "require('./package.json').version")"
 
+          if [[ "${version##*.}" == "0" ]]; then
             if [[ "$version" != "$manifest" ]]; then
               echo "::error::tag v$version disagrees with package.json $manifest"
               exit 1
             fi
-            if [[ "${version##*.}" != "0" ]]; then
-              echo "::error::a stable release must end in .0 (got $version); other patch numbers belong to pre-release builds"
-              exit 1
-            fi
             # Its section is the GitHub Release's notes.
             node scripts/changelog-section.mjs "$version" > /dev/null
-
             channel=stable
-
-          elif [[ -n "$(git tag --points-at HEAD -l 'v*')" ]]; then
-            # The release commit arriving on main. Its tag publishes the stable
-            # version; also publishing a pre-release from this commit would take
-            # a higher number and lock the stable one out for good. Push the
-            # commit and its tag together with --atomic so this check cannot see
-            # the commit before the tag exists.
-            channel=none
-            version=
-
           else
             # package.json holds the most recent stable version; its major.minor
-            # is the line the current pre-releases belong to.
-            line="$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")"
+            # is the line pre-releases belong to.
+            if [[ "${version%.*}" != "${manifest%.*}" ]]; then
+              echo "::error::pre-release v$version is not on package.json's line ${manifest%.*}.N"
+              exit 1
+            fi
             channel=pre-release
-            version="$line.$(git rev-list --count HEAD)"
+          fi
+
+          # The registries never take a version twice, nor should we go back:
+          # refuse before anything is built rather than half-publish.
+          latest="$(curl -fsS https://open-vsx.org/api/praktical/hermitile | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const key = v => v.split(".").map(Number);
+            const all = Object.keys(d.allVersions || {}).filter(v => /^\d+\.\d+\.\d+$/.test(v));
+            all.sort((a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+            console.log(all.at(-1) || "0.0.0");')"
+          if [[ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -1)" != "$version" || "$latest" == "$version" ]]; then
+            echo "::error::v$version is not higher than $latest, the newest version already published"
+            exit 1
           fi
 
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
@@ -81,7 +78,6 @@ jobs:
   ci:
     name: CI
     needs: plan
-    if: needs.plan.outputs.channel != 'none'
     uses: ./.github/workflows/ci.yml
     secrets: inherit
 
@@ -93,7 +89,6 @@ jobs:
   package:
     name: Package ${{ needs.plan.outputs.channel }} ${{ needs.plan.outputs.version }}
     needs: [plan, ci]
-    if: needs.plan.outputs.channel != 'none'
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.plan.outputs.version }}
